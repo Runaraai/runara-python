@@ -77,6 +77,41 @@ def to_datum(rendered: RenderedExample) -> Datum:
     )
 
 
+_THINK_OPEN = "<think>"
+_THINK_CLOSE = "</think>"
+
+
+def _close_open_reasoning(prefix_text: str, full_text: str) -> str:
+    """The full text for a reasoning model whose prompt opens a think block.
+
+    Reasoning templates (MiniMax M2, DeepSeek R1, some Qwen3) end the
+    generation prompt with an open `<think>`, so every reply the model writes
+    starts inside its reasoning. A finished reply with no reasoning is rendered
+    without that block, so the conversation no longer starts with its own
+    prompt and there is no clean place to split prompt from answer.
+
+    The model will always be prompted with the open block, so the answer is
+    trained as an empty reasoning block and then the reply: `</think>` plus
+    the blank line these templates put after it. Training the bare reply
+    instead would teach the model to answer from inside its reasoning.
+
+    Anything else that breaks the prefix is a template this cannot reason
+    about, and is refused rather than guessed at.
+    """
+    opened_at = prefix_text.rfind(_THINK_OPEN)
+    head = prefix_text[:opened_at]
+    if (
+        opened_at < 0
+        or prefix_text[opened_at:].strip() != _THINK_OPEN
+        or not full_text.startswith(head)
+    ):
+        raise ValueError(
+            "this model's chat template does not extend its own prompt; "
+            "the renderer for this family needs to override _mask_final_answer"
+        )
+    return prefix_text + _THINK_CLOSE + "\n\n" + full_text[len(head) :]
+
+
 class Tokenizer(Protocol):
     """The slice of a HuggingFace tokenizer a renderer needs."""
 
@@ -169,10 +204,7 @@ class Renderer:
         prefix_text = self.render_prefix(messages[:-1])
         full_text = self.render_full(messages)
         if not full_text.startswith(prefix_text):
-            raise ValueError(
-                "this model's chat template does not extend its own prompt; "
-                "the renderer for this family needs to override _mask_final_answer"
-            )
+            full_text = _close_open_reasoning(prefix_text, full_text)
 
         prompt = self.tokenizer.encode(prefix_text, add_special_tokens=False)
         # Trailing whitespace is trimmed because chat templates append a

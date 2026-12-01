@@ -124,6 +124,60 @@ class TestMasking:
             renderer.build_supervised_example([])
 
 
+class ReasoningTokenizer(CharTokenizer):
+    """A MiniMax-M2-style template: the reply prompt opens a think block, but a
+    finished reply with no reasoning is rendered without one."""
+
+    def __init__(self, keep_reasoning_open: str = "<think>\n") -> None:
+        self.opener = keep_reasoning_open
+
+    def apply_chat_template(self, conversation, tokenize=False, **kwargs) -> str:
+        text = "".join(f"<{m['role']}>{m['content']}</{m['role']}>" for m in conversation)
+        if kwargs.get("add_generation_prompt"):
+            text += "<assistant>" + self.opener
+        return text
+
+
+def trained_text(rendered) -> str:
+    return CharTokenizer().decode([t for t, w in zip(rendered.tokens, rendered.weights) if w > 0])
+
+
+class TestReasoningTemplates:
+    def test_answer_is_trained_after_an_empty_reasoning_block(self):
+        renderer = renderers.get("generic", ReasoningTokenizer())
+        rendered = renderer.build_supervised_example(CHAT)
+        # The prompt ends inside <think>, exactly as at inference; the model
+        # learns to close it and answer.
+        assert CharTokenizer().decode(rendered.tokens) == "<user>hi</user><assistant><think>\n</think>\n\nyo</assistant>"
+        assert trained_text(rendered) == "</think>\n\nyo</assistant>"
+
+    def test_prompt_tokens_match_what_sampling_is_given(self):
+        renderer = renderers.get("generic", ReasoningTokenizer())
+        rendered = renderer.build_supervised_example(CHAT)
+        prompt = renderer.generation_prompt(CHAT[:1])
+        assert rendered.tokens[: len(prompt)] == prompt
+        assert set(rendered.weights[: len(prompt)]) == {0.0}
+
+    def test_reasoning_in_the_reply_is_not_wrapped_twice(self):
+        renderer = renderers.get("generic", ReasoningTokenizer())
+        chat = [CHAT[0], {"role": "assistant", "content": "<think>\nhm\n</think>\n\nyo"}]
+        assert trained_text(renderer.build_supervised_example(chat)) == "hm\n</think>\n\nyo</assistant>"
+
+    def test_preference_pairs_work_on_reasoning_templates(self):
+        from runara_cookbook.preference import build_pair
+
+        renderer = renderers.get("generic", ReasoningTokenizer())
+        chosen, rejected = build_pair(renderer, CHAT[:1], "yes", "no")
+        text = CharTokenizer().decode
+        assert text([t for t, w in zip(chosen.target_tokens, chosen.weights) if w > 0]) == "</think>\n\nyes</assistant>"
+        assert text([t for t, w in zip(rejected.target_tokens, rejected.weights) if w > 0]) == "</think>\n\nno</assistant>"
+
+    def test_a_template_that_breaks_its_prefix_some_other_way_is_still_refused(self):
+        renderer = renderers.get("generic", ReasoningTokenizer(keep_reasoning_open="<other>"))
+        with pytest.raises(ValueError, match="does not extend its own prompt"):
+            renderer.build_supervised_example(CHAT)
+
+
 class TestRegistry:
     def test_names_the_options_when_asked_for_one_we_lack(self):
         with pytest.raises(ValueError, match="Available"):
