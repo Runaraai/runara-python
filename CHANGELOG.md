@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.1
+
+- **Reasoning models in the cookbook.** The `generic` renderer now handles chat
+  templates whose reply prompt opens a `<think>` block that a finished reply
+  leaves out (MiniMax M2.7). It used to refuse them with "this model's chat
+  template does not extend its own prompt"; the reply is now trained as
+  `</think>` followed by the answer, which is what the model writes after the
+  prompt it is given. SFT, DPO pairs and RL prompts all go through it.
+
+## 0.2.0
 
 RL and preference training. Code written against 0.1.x keeps working.
 
