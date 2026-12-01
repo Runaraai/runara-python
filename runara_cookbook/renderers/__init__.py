@@ -15,6 +15,7 @@ from .base import (
     TrainOnWhat,
     to_datum,
 )
+from .deepseek_v4 import DeepSeekV4Renderer, DeepSeekV4ThinkingRenderer, is_deepseek_v4_tokenizer
 
 #: Families whose chat template the base Renderer handles directly. A family
 #: that needs special handling gets its own subclass and an entry here.
@@ -23,6 +24,8 @@ _REGISTRY: dict[str, type[Renderer]] = {
     "qwen3_5": Renderer,
     "llama3": Renderer,
     "generic": Renderer,
+    "deepseek_v4": DeepSeekV4Renderer,
+    "deepseek_v4_thinking": DeepSeekV4ThinkingRenderer,
 }
 
 
@@ -35,6 +38,10 @@ def get(name: str, tokenizer: Tokenizer) -> Renderer:
             f"No renderer named {name!r}. Available: {', '.join(sorted(_REGISTRY))}. "
             "Use 'generic' if your tokenizer carries its own chat template."
         ) from None
+    # 'generic' means "whatever this tokenizer's own format is". DeepSeek V4
+    # has no chat template to read, so its format is its encoder's (chat mode).
+    if name == "generic" and is_deepseek_v4_tokenizer(tokenizer):
+        cls = DeepSeekV4Renderer
     return cls(tokenizer)
 
 
