@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2
+
+- **DeepSeek V4 in the cookbook.** DeepSeek V4 ships no chat template, only its
+  own Python encoder, so every renderer refused it. That encoder is now
+  vendored unchanged (MIT) and checked against DeepSeek's reference outputs.
+  `renderers.get("deepseek_v4", tok)` renders chat mode and
+  `"deepseek_v4_thinking"` thinking mode; `"generic"` picks chat mode by itself
+  for a DeepSeek V4 tokenizer, so existing scripts work unchanged.
+
 ## 0.2.1
 
 - **Reasoning models in the cookbook.** The `generic` renderer now handles chat
