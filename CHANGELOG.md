@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+
+- **Errors say why.** When a worker call fails, the error now carries the
+  worker's own reason after its code, e.g. `checkpoint_invalid: upload failed:
+  ...` instead of only `checkpoint_invalid`. A failed `save_state` used to give
+  no hint whether the adapter or the upload was at fault.
+
 ## 0.2.2
 
 - **DeepSeek V4 in the cookbook.** DeepSeek V4 ships no chat template, only its
