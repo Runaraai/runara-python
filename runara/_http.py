@@ -92,6 +92,11 @@ def _raise_for(status: int, body: Any, url: str) -> None:
     error = body.get("error") if isinstance(body, dict) else None
     code = error.get("code") if isinstance(error, dict) else (error if isinstance(error, str) else None)
     message = error.get("message") if isinstance(error, dict) else str(error or body)
+    # The worker says what went wrong beside its code ({"error": "checkpoint_invalid",
+    # "detail": "upload failed: ..."}). Without it a failed save reads only as a code.
+    detail = body.get("detail") if isinstance(body, dict) else None
+    if isinstance(detail, str) and detail:
+        message = f"{message}: {detail}"
 
     if status == 402 or code == "INSUFFICIENT_BALANCE":
         raise InsufficientBalance(message, status=status, code=code)

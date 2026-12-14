@@ -318,6 +318,16 @@ class TestPipelining:
         tc.close()
 
 
+    def test_a_worker_error_carries_its_detail(self, service):
+        client, recorder = service
+        tc = client.create_lora_training_client("qwen3.5-4b")
+        recorder.fail_next = (500, {"error": "checkpoint_invalid", "detail": "upload failed: AccessDenied"})
+        with pytest.raises(runara.RunaraError, match="checkpoint_invalid: upload failed: AccessDenied") as raised:
+            tc.save_state("x").result()
+        assert raised.value.code == "checkpoint_invalid"
+        tc.close()
+
+
 class TestTokens:
     def test_refreshes_a_token_that_is_about_to_expire(self, service):
         client, recorder = service
